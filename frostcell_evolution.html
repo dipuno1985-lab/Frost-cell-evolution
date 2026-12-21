@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FrostCell: Evolution</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b1624;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+        h1, h2, h3, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom glass panel styling */
+        .glass-panel {
+            background: rgba(15, 29, 46, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(186, 230, 253, 0.25);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+        }
+        .btn-bubble {
+            background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+            border: 2px solid #bae6fd;
+            box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4), inset 0 2px 4px rgba(255,255,255,0.4);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .btn-bubble:hover {
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 6px 20px rgba(14, 165, 233, 0.6), inset 0 2px 4px rgba(255,255,255,0.6);
+        }
+        .btn-bubble:active {
+            transform: translateY(1px) scale(0.97);
+        }
+        .btn-part {
+            background: rgba(30, 58, 95, 0.85);
+            border: 1px solid rgba(148, 197, 255, 0.35);
+            transition: all 0.15s ease;
+        }
+        .btn-part:hover {
+            background: rgba(56, 189, 248, 0.25);
+            border-color: #7dd3fc;
+            transform: translateY(-1px);
+        }
+        .btn-part.active {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.5), rgba(3, 105, 161, 0.7));
+            border-color: #bae6fd;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+        }
+        /* Scrollbar hide for compact evolution bar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="relative text-sky-50">
+
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Top Bar (Hidden on Title Screen) -->
+    <div id="hudTop" class="hidden fixed top-0 left-0 right-0 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none z-10">
+        <!-- Stats Panel -->
+        <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-4 pointer-events-auto">
+            <div>
+                <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Stage</div>
+                <div id="stageText" class="game-font text-sm sm:text-base font-bold text-white">Winter Cell</div>
+            </div>
+            <div class="h-8 w-px bg-sky-300/20"></div>
+            <div>
+                <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Level</div>
+                <div class="game-font text-lg font-bold text-amber-300"><span id="levelText">1</span><span class="text-xs text-sky-200/70">/68</span></div>
+            </div>
+            <div class="h-8 w-px bg-sky-300/20"></div>
+            <div class="w-24 sm:w-32">
+                <div class="flex justify-between text-[10px] uppercase tracking-wider font-bold mb-1">
+                    <span class="text-emerald-300">XP</span>
+                    <span id="xpText" class="text-sky-200">0/20</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900/80 rounded-full overflow-hidden border border-sky-400/30">
+                    <div id="xpBar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-all duration-200" style="width: 0%"></div>
+                </div>
+            </div>
+            <div class="hidden sm:block h-8 w-px bg-sky-300/20"></div>
+            <div class="hidden sm:block w-24">
+                <div class="flex justify-between text-[10px] uppercase tracking-wider font-bold mb-1">
+                    <span class="text-rose-300">HP</span>
+                    <span id="hpText" class="text-sky-200">100</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900/80 rounded-full overflow-hidden border border-rose-400/30">
+                    <div id="hpBar" class="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-200" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Season & Action Controls -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                <span id="seasonIcon" class="text-lg">❄️</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Season</div>
+                    <div id="seasonText" class="text-xs font-bold text-white">Blizzard</div>
+                </div>
+            </div>
+            <button id="openEditorBtn" class="btn-bubble rounded-2xl px-4 py-2.5 text-sm font-bold text-white flex items-center gap-1.5 cursor-pointer">
+                <span>🧬</span>
+                <span class="hidden sm:inline">Evolve / Fur</span>
+                <span class="sm:hidden">Evolve</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Bottom Controls Bar (Abilities & Touch hints) -->
+    <div id="hudBottom" class="hidden fixed bottom-3 left-0 right-0 px-3 flex items-center justify-center gap-3 pointer-events-none z-10">
+        <button id="btnJawClamp" class="glass-panel btn-part pointer-events-auto rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer active:scale-95">
+            <span>🦷</span> Jaw Clamp <span class="hidden sm:inline text-[10px] text-sky-300 bg-sky-900/60 px-1.5 py-0.5 rounded">SPACE</span>
+        </button>
+        <button id="btnAlgaeSuck" class="glass-panel btn-part pointer-events-auto rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer active:scale-95">
+            <span>🌀</span> Algae Sucker <span class="hidden sm:inline text-[10px] text-sky-300 bg-sky-900/60 px-1.5 py-0.5 rounded">E</span>
+        </button>
+        <button id="btnFleaShoot" class="hidden glass-panel btn-part pointer-events-auto rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer active:scale-95 border-amber-400/60 text-amber-200">
+            <span>💥</span> Flea Shooter <span class="hidden sm:inline text-[10px] text-amber-300 bg-amber-900/60 px-1.5 py-0.5 rounded">F</span>
+        </button>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 glass-panel rounded-full px-5 py-2 text-sm font-bold text-amber-200 border-amber-300/40 pointer-events-none opacity-0 transition-opacity duration-300 z-30 text-center max-w-[90vw]">
+        Level Up!
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startScreen" class="fixed inset-0 flex items-center justify-center p-4 z-40 bg-slate-950/55 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center border-sky-300/35">
+            <div class="text-5xl mb-2 animate-bounce">❄️🧬</div>
+            <h1 class="game-font text-4xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-white via-sky-200 to-cyan-400 mb-2">
+                FrostCell: Evolution
+            </h1>
+            <p class="text-sky-100/90 text-sm sm:text-base mb-5 leading-relaxed">
+                A giant winter snowstorm carries animal eggs across the frozen void! Start as a microscopic cell, scavenge algae and dead-cell body parts, grow <strong>stalk eyes</strong>, <strong>jaw clamps</strong>, and realistic 3D-layered <strong>fur</strong>. Beware of <strong>Snow Fleas</strong>! Unlock the <strong>Flea Shooter</strong> at Lv.40, become a furry sponge with legs &amp; mouths, and survive until <strong>Spring (Lv.68)</strong> when you shed your fur!
+            </p>
+            <div class="grid grid-cols-2 gap-2 text-xs text-sky-200 mb-6 bg-slate-900/50 p-3 rounded-2xl border border-sky-400/20">
+                <div>🖱️ / 👆 <b>Move:</b> Mouse / Touch</div>
+                <div>🦷 <b>Jaw Clamp:</b> Space / Click</div>
+                <div>🌀 <b>Algae Sucker:</b> Hold E / Btn</div>
+                <div>💥 <b>Flea Shooter:</b> F (Lv.40+)</div>
+            </div>
+            <button id="startBtn" class="btn-bubble w-full py-3.5 rounded-2xl game-font text-xl font-bold text-white cursor-pointer">
+                Begin Winter Evolution
+            </button>
+        </div>
+    </div>
+
+    <!-- Evolution / Creature Editor Modal -->
+    <div id="editorModal" class="hidden fixed inset-0 flex items-center justify-center p-3 sm:p-6 z-50 bg-slate-950/60 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-sky-300/40">
+            <div class="p-4 border-b border-sky-300/20 flex items-center justify-between">
+                <div>
+                    <h2 class="game-font text-xl sm:text-2xl font-bold text-white">🧬 Creature Evolution Lab</h2>
+                    <p class="text-xs text-sky-300">Customize your realistic 3D-layered fur, patterns &amp; scavenged body parts.</p>
+                </div>
+                <button id="closeEditorBtn" class="btn-part rounded-xl px-3.5 py-2 font-bold text-sm cursor-pointer">Done</button>
+            </div>
+            
+            <div class="p-4 overflow-y-auto space-y-5 flex-1">
+                <!-- Fur Color & Pattern -->
+                <div>
+                    <h3 class="text-xs uppercase tracking-wider font-bold text-sky-300 mb-2">Fur Coat Color &amp; Pattern</h3>
+                    <div class="flex flex-wrap gap-2 mb-3" id="furColorPalette">
+                        <!-- Generated via JS -->
+                    </div>
+                    <div class="grid grid-cols-3 sm:grid-cols-5 gap-2" id="furPatternGrid">
+                        <button data-pattern="solid" class="btn-part rounded-xl py-2 text-xs font-bold cursor-pointer">Solid</button>
+                        <button data-pattern="stripes" class="btn-part rounded-xl py-2 text-xs font-bold cursor-pointer">Stripes</button>
+                        <button data-pattern="spots" class="btn-part rounded-xl py-2 text-xs font-bold cursor-pointer">Spots</button>
+                        <button data-pattern="gradient" class="btn-part rounded-xl py-2 text-xs font-bold cursor-pointer">Frost Tip</button>
+                        <button data-pattern="swirl" class="btn-part rounded-xl py-2 text-xs font-bold cursor-pointer">Swirl</button>
+                    </div>
+                </div>
+
+                <!-- Core Parts -->
+                <div>
+                    <h3 class="text-xs uppercase tracking-wider font-bold text-sky-300 mb-2">Body Parts (Scavenged &amp; Evolved)</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <button id="toggleStalkEyes" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">👀</span>
+                            <div><div>Stalk Eyes</div><div class="text-[10px] text-sky-300">Wider vision</div></div>
+                        </button>
+                        <button id="toggleFur" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🧣</span>
+                            <div><div>3D Fur Coat</div><div class="text-[10px] text-sky-300">Warmth &amp; shield</div></div>
+                        </button>
+                        <button id="toggleJaw" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🦷</span>
+                            <div><div>Jaw Clamp</div><div class="text-[10px] text-sky-300">Bite enemies</div></div>
+                        </button>
+                        <button id="toggleAlgaeSucker" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🌀</span>
+                            <div><div>Algae Sucker</div><div class="text-[10px] text-sky-300">Pull food in</div></div>
+                        </button>
+                        <button id="toggleLegs" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🦵</span>
+                            <div><div>Legs</div><div class="text-[10px] text-sky-300">Move faster</div></div>
+                        </button>
+                        <button id="toggleArms" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">💪</span>
+                            <div><div>Arms (Optional)</div><div class="text-[10px] text-sky-300">Grab &amp; reach</div></div>
+                        </button>
+                        <button id="toggleHorns" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🦌</span>
+                            <div><div>Horns</div><div class="text-[10px] text-sky-300">Charge bonus</div></div>
+                        </button>
+                        <button id="toggleFurrySponge" class="btn-part rounded-xl p-2.5 text-left text-xs font-bold cursor-pointer flex items-center gap-2">
+                            <span class="text-lg">🧽</span>
+                            <div><div>Furry Sponge</div><div class="text-[10px] text-sky-300">High HP &amp; pores</div></div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mouth Type Selection -->
+                <div>
+                    <h3 class="text-xs uppercase tracking-wider font-bold text-sky-300 mb-2">Mouth Evolution</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="mouthTypeGrid">
+                        <button data-mouth="none" class="btn-part rounded-xl py-2.5 text-xs font-bold cursor-pointer">Cell Pore</button>
+                        <button data-mouth="reptile" class="btn-part rounded-xl py-2.5 text-xs font-bold cursor-pointer">🦎 Reptile Jaw</button>
+                        <button data-mouth="beak" class="btn-part rounded-xl py-2.5 text-xs font-bold cursor-pointer">🦅 Sharp Beak</button>
+                        <button data-mouth="mammal" class="btn-part rounded-xl py-2.5 text-xs font-bold cursor-pointer">🐺 Mammal Snout</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Spring / Victory Screen (Level 68) -->
+    <div id="victoryModal" class="hidden fixed inset-0 flex items-center justify-center p-4 z-50 bg-emerald-950/55 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border-emerald-300/50">
+            <div class="text-5xl mb-2">🌸☀️</div>
+            <h2 class="game-font text-3xl sm:text-4xl font-bold text-emerald-200 mb-2">Spring Has Arrived!</h2>
+            <p class="text-sky-100 text-sm sm:text-base mb-5 leading-relaxed">
+                You reached <strong>Level 68</strong>! The giant winter blizzard melts into warm spring sunshine. You safely shed your thick winter fur coat and step into the new season as a fully evolved creature.
+            </p>
+            <button id="playAgainBtn" class="btn-bubble w-full py-3 rounded-2xl game-font text-lg font-bold text-white cursor-pointer" style="background: linear-gradient(135deg, #10b981, #059669); border-color: #a7f3d0;">
+                Play Another Winter
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * FrostCell: Evolution
+         * Complete single-file 2D/Pseudo-3D winter cell evolution game.
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const hudTop = document.getElementById('hudTop');
+        const hudBottom = document.getElementById('hudBottom');
+        const startScreen = document.getElementById('startScreen');
+        const editorModal = document.getElementById('editorModal');
+        const victoryModal = document.getElementById('victoryModal');
+        const toastEl = document.getElementById('toast');
+
+        const levelText = document.getElementById('levelText');
+        const stageText = document.getElementById('stageText');
+        const xpText = document.getElementById('xpText');
+        const xpBar = document.getElementById('xpBar');
+        const hpText = document.getElementById('hpText');
+        const hpBar = document.getElementById('hpBar');
+        const seasonIcon = document.getElementById('seasonIcon');
+        const seasonText = document.getElementById('seasonText');
+        const btnFleaShoot = document.getElementById('btnFleaShoot');
+
+        // Canvas Resize Handling
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Game State
+        let gameStarted = false;
+        let isPaused = false;
+        let isVictory = false;
+        let time = 0;
+        let springBlend = 0; // 0 = deep winter, 1 = spring at level 68
+
+        // Toast Helper
+        let toastTimer = null;
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastEl.style.opacity = '0';
+            }, 2600);
+        }
+
+        // Fur Colors Palette
+        const FUR_COLORS = [
+            { name: 'Arctic White', base: '#e2e8f0', dark: '#94a3b8', accent: '#ffffff' },
+            { name: 'Frost Blue', base: '#7dd3fc', dark: '#0284c7', accent: '#e0f2fe' },
+            { name: 'Timber Brown', base: '#a16207', dark: '#451a03', accent: '#fde047' },
+            { name: 'Snow Fox', base: '#fb923c', dark: '#9a3412', accent: '#ffedd5' },
+            { name: 'Shadow Wolf', base: '#475569', dark: '#0f172a', accent: '#cbd5e1' },
+            { name: 'Aurora Violet', base: '#c084fc', dark: '#581c87', accent: '#f3e8ff' },
+            { name: 'Pine Emerald', base: '#34d399', dark: '#065f46', accent: '#d1fae5' },
+            { name: 'Berry Rose', base: '#fb7185', dark: '#881337', accent: '#ffe4e6' }
+        ];
+
+        // Player Object
+        const player = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            angle: 0,
+            radius: 26,
+            level: 1,
+            xp: 0,
+            xpNext: 20,
+            hp: 100,
+            maxHp: 100,
+            // Action states
+            clampTimer: 0,
+            sucking: false,
+            shootCooldown: 0,
+            hitFlash: 0,
+            sheddingProgress: 0, // Sheds fur at spring
+            // Customization / Evolved parts
+            furColorIndex: 1,
+            furPattern: 'gradient', // solid, stripes, spots, gradient, swirl
+            parts: {
+                stalkEyes: true,
+                fur: false,
+                jaw: false,
+                algaeSucker: false,
+                furrySponge: false,
+                legs: false,
+                arms: false,
+                horns: false,
+                mouth: 'none' // none, reptile, beak, mammal
+            }
+        };
+
+        // World Entities
+        let snowParticles = [];
+        let animalEggs = [];
+        let algae = [];
+        let deadCells = [];
+        let snowFleas = [];
+        let projectiles = [];
+        let floatingTexts = [];
+        let shedFurTufts = [];
+
+        // Camera
+        const cam = { x: 0, y: 0 };
+
+        // Input State
+        const pointer = { x: width / 2, y: height / 2, active: false };
+        const keys = {};
+
+        window.addEventListener('mousemove', (e) => {
+            pointer.x = e.clientX;
+            pointer.y = e.clientY;
+            pointer.active = true;
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                pointer.x = e.touches[0].clientX;
+                pointer.y = e.touches[0].clientY;
+                pointer.active = true;
+            }
+        }, { passive: true });
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                pointer.x = e.touches[0].clientX;
+                pointer.y = e.touches[0].clientY;
+                pointer.active = true;
+            }
+        }, { passive: true });
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (!gameStarted || isPaused || isVictory) return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerJawClamp();
+            }
+            if (e.code === 'KeyF') {
+                triggerFleaShooter();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // Initialize Ambient Snowstorm & Animal Eggs
+        function initWorld() {
+            snowParticles = [];
+            for (let i = 0; i < 160; i++) {
+                snowParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: 1 + Math.random() * 3.5,
+                    speed: 2.5 + Math.random() * 5.5,
+                    drift: -1.5 - Math.random() * 2.5
+                });
+            }
+
+            animalEggs = [];
+            for (let i = 0; i < 10; i++) {
+                animalEggs.push({
+                    x: (Math.random() - 0.5) * 1800,
+                    y: (Math.random() - 0.5) * 1800,
+                    r: 22 + Math.random() * 14,
+                    wobble: Math.random() * Math.PI * 2,
+                    hue: 190 + Math.random() * 60
+                });
+            }
+
+            algae = [];
+            for (let i = 0; i < 65; i++) spawnAlgae();
+
+            deadCells = [];
+            for (let i = 0; i < 14; i++) spawnDeadCell();
+
+            snowFleas = [];
+            for (let i = 0; i < 12; i++) spawnSnowFlea();
+        }
+
+        function spawnAlgae() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 120 + Math.random() * 850;
+            algae.push({
+                x: player.x + Math.cos(angle) * dist,
+                y: player.y + Math.sin(angle) * dist,
+                r: 5 + Math.random() * 5,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        const PART_TYPES = ['jaw', 'fur', 'algaeSucker', 'legs', 'arms', 'horns'];
+        function spawnDeadCell() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 200 + Math.random() * 900;
+            const part = PART_TYPES[Math.floor(Math.random() * PART_TYPES.length)];
+            deadCells.push({
+                x: player.x + Math.cos(angle) * dist,
+                y: player.y + Math.sin(angle) * dist,
+                r: 18 + Math.random() * 8,
+                rot: Math.random() * Math.PI * 2,
+                partType: part
+            });
+        }
+
+        function spawnSnowFlea() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 350 + Math.random() * 750;
+            snowFleas.push({
+                x: player.x + Math.cos(angle) * dist,
+                y: player.y + Math.sin(angle) * dist,
+                vx: 0,
+                vy: 0,
+                r: 11 + Math.random() * 5,
+                hopTimer: Math.random() * 2,
+                hp: 25 + Math.floor(player.level * 1.2)
+            });
+        }
+
+        function addFloatingText(x, y, text, color = '#a7f3d0') {
+            floatingTexts.push({ x, y, text, color, life: 1.0 });
+        }
+
+        // Actions
+        function triggerJawClamp() {
+            if (player.clampTimer > 0) return;
+            player.clampTimer = 0.35;
+            // Bite nearby snow fleas
+            const reach = player.radius + (player.parts.jaw ? 42 : 24);
+            let hitAny = false;
+            for (let i = snowFleas.length - 1; i >= 0; i--) {
+                const f = snowFleas[i];
+                const d = Math.hypot(f.x - player.x, f.y - player.y);
+                if (d < reach + f.r) {
+                    const dmg = player.parts.jaw ? 35 : 15;
+                    f.hp -= dmg;
+                    hitAny = true;
+                    addFloatingText(f.x, f.y - 10, `-${dmg}`, '#fda4af');
+                    if (f.hp <= 0) {
+                        gainXP(18);
+                        addFloatingText(f.x, f.y, '+18 XP', '#fde047');
+                        snowFleas.splice(i, 1);
+                        spawnSnowFlea();
+                    }
+                }
+            }
+            if (hitAny) {
+                player.hp = Math.min(player.maxHp, player.hp + 4);
+            }
+        }
+
+        function triggerFleaShooter() {
+            if (player.level < 40) {
+                showToast('Unlock Flea Shooter at Level 40!');
+                return;
+            }
+            if (player.shootCooldown > 0) return;
+            player.shootCooldown = 0.25;
+            const speed = 13;
+            projectiles.push({
+                x: player.x + Math.cos(player.angle) * (player.radius + 10),
+                y: player.y + Math.sin(player.angle) * (player.radius + 10),
+                vx: Math.cos(player.angle) * speed,
+                vy: Math.sin(player.angle) * speed,
+                r: 7,
+                life: 1.6
+            });
+        }
+
+        function gainXP(amount) {
+            if (isVictory) return;
+            player.xp += amount;
+            while (player.xp >= player.xpNext) {
+                player.xp -= player.xpNext;
+                player.level++;
+                player.xpNext = Math.floor(20 + player.level * 4.5);
+                player.maxHp += 5;
+                player.hp = player.maxHp;
+                player.radius = Math.min(62, 26 + player.level * 0.52);
+
+                // Automatic evolutionary milestones
+                if (player.level === 3) {
+                    player.parts.fur = true;
+                    showToast('🧬 You grew a realistic 3D Fur Coat!');
+                } else if (player.level === 6) {
+                    player.parts.jaw = true;
+                    showToast('🦷 Unlocked Jaw Clamp! Press Space to bite!');
+                } else if (player.level === 10) {
+                    player.parts.algaeSucker = true;
+                    showToast('🌀 Unlocked Algae Sucker! Hold E to pull algae!');
+                } else if (player.level === 22) {
+                    player.parts.furrySponge = true;
+                    showToast('🧽 Evolved into a Furry Sponge! Open Evolve Lab!');
+                } else if (player.level === 28) {
+                    player.parts.legs = true;
+                    showToast('🦵 You sprouted Legs! Movement speed increased!');
+                } else if (player.level === 40) {
+                    btnFleaShoot.classList.remove('hidden');
+                    showToast('💥 LEVEL 40! Flea Shooter Unlocked! Press F!');
+                } else if (player.level >= 68) {
+                    player.level = 68;
+                    triggerSpringVictory();
+                    break;
+                } else {
+                    showToast(`⬆️ Level ${player.level}!`);
+                }
+            }
+            updateHUD();
+        }
+
+        function triggerSpringVictory() {
+            isVictory = true;
+            springBlend = 1;
+            // Spawn shedding fur tufts burst
+            const pal = FUR_COLORS[player.furColorIndex];
+            for (let i = 0; i < 65; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 1 + Math.random() * 5;
+                shedFurTufts.push({
+                    x: player.x,
+                    y: player.y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp - 1,
+                    r: 4 + Math.random() * 6,
+                    color: pal.base,
+                    life: 1.5 + Math.random()
+                });
+            }
+            player.parts.fur = false;
+            updateHUD();
+            setTimeout(() => {
+                victoryModal.classList.remove('hidden');
+            }, 900);
+        }
+
+        function updateHUD() {
+            levelText.textContent = player.level;
+            xpText.textContent = `${Math.floor(player.xp)}/${player.xpNext}`;
+            xpBar.style.width = `${Math.min(100, (player.xp / player.xpNext) * 100)}%`;
+            hpText.textContent = Math.max(0, Math.floor(player.hp));
+            hpBar.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+
+            if (player.level < 12) stageText.textContent = 'Winter Cell';
+            else if (player.level < 22) stageText.textContent = 'Furred Creature';
+            else if (player.level < 40) stageText.textContent = 'Furry Sponge';
+            else if (player.level < 68) stageText.textContent = 'Frost Beast';
+            else stageText.textContent = 'Spring Survivor';
+
+            if (player.level < 48) {
+                seasonIcon.textContent = '❄️';
+                seasonText.textContent = 'Deep Blizzard';
+            } else if (player.level < 62) {
+                seasonIcon.textContent = '🌤️';
+                seasonText.textContent = 'Late Winter';
+            } else {
+                seasonIcon.textContent = '🌸';
+                seasonText.textContent = 'Spring Thaw';
+            }
+        }
+
+        // Update Simulation
+        function update(dt) {
+            if (!gameStarted || isPaused) return;
+            time += dt;
+
+            // Smooth spring transition after level 50
+            const targetSpring = Math.max(0, Math.min(1, (player.level - 50) / 18));
+            springBlend += (targetSpring - springBlend) * 0.04;
+
+            if (player.clampTimer > 0) player.clampTimer -= dt;
+            if (player.shootCooldown > 0) player.shootCooldown -= dt;
+            if (player.hitFlash > 0) player.hitFlash -= dt;
+
+            // Player movement toward pointer
+            const dx = (pointer.x - width / 2);
+            const dy = (pointer.y - height / 2);
+            const dist = Math.hypot(dx, dy);
+            const baseSpeed = 4.2 + (player.parts.legs ? 1.8 : 0) + (player.level * 0.02);
+            if (pointer.active && dist > 18 && !isVictory) {
+                const targetAngle = Math.atan2(dy, dx);
+                let diff = targetAngle - player.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                player.angle += diff * 0.14;
+
+                const factor = Math.min(1, dist / 140);
+                player.vx += (Math.cos(player.angle) * baseSpeed * factor - player.vx) * 0.15;
+                player.vy += (Math.sin(player.angle) * baseSpeed * factor - player.vy) * 0.15;
+            } else {
+                player.vx *= 0.88;
+                player.vy *= 0.88;
+            }
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // Camera smoothly tracks player
+            cam.x += (player.x - cam.x) * 0.1;
+            cam.y += (player.y - cam.y) * 0.1;
+
+            // Snowstorm particles update
+            for (const s of snowParticles) {
+                s.x += s.drift * (1 - springBlend * 0.65);
+                s.y += s.speed * (1 - springBlend * 0.55);
+                if (s.y > height + 10) { s.y = -10; s.x = Math.random() * width; }
+                if (s.x < -10) { s.x = width + 10; }
+            }
+
+            // Algae Sucker pull
+            const suckingNow = player.sucking || keys['KeyE'];
+            const pullRadius = (player.parts.algaeSucker && suckingNow) ? 260 : 0;
+
+            for (let i = algae.length - 1; i >= 0; i--) {
+                const a = algae[i];
+                const d = Math.hypot(player.x - a.x, player.y - a.y);
+                if (pullRadius > 0 && d < pullRadius) {
+                    a.x += (player.x - a.x) * 0.11;
+                    a.y += (player.y - a.y) * 0.11;
+                }
+                if (d < player.radius + a.r + 6) {
+                    gainXP(8);
+                    player.hp = Math.min(player.maxHp, player.hp + 3);
+                    addFloatingText(a.x, a.y, '+8 XP', '#6ee7b7');
+                    algae.splice(i, 1);
+                    spawnAlgae();
+                } else if (d > 1400) {
+                    algae.splice(i, 1);
+                    spawnAlgae();
+                }
+            }
+
+            // Dead cells scavenging
+            for (let i = deadCells.length - 1; i >= 0; i--) {
+                const c = deadCells[i];
+                const d = Math.hypot(player.x - c.x, player.y - c.y);
+                if (d < player.radius + c.r + 8) {
+                    player.parts[c.partType] = true;
+                    gainXP(22);
+                    showToast(`Scavenged ${c.partType.replace(/([A-Z])/g, ' $1')} from dead cell!`);
+                    addFloatingText(c.x, c.y, '+PART!', '#fcd34d');
+                    deadCells.splice(i, 1);
+                    spawnDeadCell();
+                } else if (d > 1600) {
+                    deadCells.splice(i, 1);
+                    spawnDeadCell();
+                }
+            }
+
+            // Snow Fleas AI
+            for (let i = snowFleas.length - 1; i >= 0; i--) {
+                const f = snowFleas[i];
+                const d = Math.hypot(player.x - f.x, player.y - f.y);
+                f.hopTimer -= dt;
+                if (f.hopTimer <= 0 && !isVictory) {
+                    f.hopTimer = 0.8 + Math.random() * 1.1;
+                    const ang = d < 420 ? Math.atan2(player.y - f.y, player.x - f.x) : Math.random() * Math.PI * 2;
+                    const hopSpeed = 4.5 + Math.random() * 2.5;
+                    f.vx = Math.cos(ang) * hopSpeed;
+                    f.vy = Math.sin(ang) * hopSpeed;
+                }
+                f.x += f.vx;
+                f.y += f.vy;
+                f.vx *= 0.92;
+                f.vy *= 0.92;
+
+                if (d < player.radius + f.r && player.hitFlash <= 0 && !isVictory) {
+                    const dmg = player.parts.fur ? 5 : 10;
+                    player.hp -= dmg;
+                    player.hitFlash = 0.6;
+                    addFloatingText(player.x, player.y - player.radius, `-${dmg} HP`, '#fb7185');
+                    if (player.hp <= 0) {
+                        player.hp = player.maxHp;
+                        showToast('❄️ The blizzard revived your cell!');
+                    }
+                    updateHUD();
+                }
+                if (d > 1600) {
+                    snowFleas.splice(i, 1);
+                    spawnSnowFlea();
+                }
+            }
+
+            // Projectiles (Flea Shooter)
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                let hit = false;
+                for (let j = snowFleas.length - 1; j >= 0; j--) {
+                    const f = snowFleas[j];
+                    if (Math.hypot(p.x - f.x, p.y - f.y) < p.r + f.r + 4) {
+                        f.hp -= 35;
+                        hit = true;
+                        addFloatingText(f.x, f.y, '-35', '#fbbf24');
+                        if (f.hp <= 0) {
+                            gainXP(20);
+                            snowFleas.splice(j, 1);
+                            spawnSnowFlea();
+                        }
+                        break;
+                    }
+                }
+                if (hit || p.life <= 0) projectiles.splice(i, 1);
+            }
+
+            // Floating texts
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 1.2;
+                ft.life -= dt * 1.1;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // Shed fur tufts
+            for (let i = shedFurTufts.length - 1; i >= 0; i--) {
+                const t = shedFurTufts[i];
+                t.x += t.vx;
+                t.y += t.vy;
+                t.vx *= 0.96;
+                t.vy *= 0.96;
+                t.life -= dt * 0.6;
+                if (t.life <= 0) shedFurTufts.splice(i, 1);
+            }
+        }
+
+        // Draw Background (Winter Blizzard -> Spring Thaw)
+        function drawBackground() {
+            const grad = ctx.createRadialGradient(width / 2, height / 2, 50, width / 2, height / 2, Math.max(width, height));
+            if (springBlend < 0.5) {
+                grad.addColorStop(0, '#132a47');
+                grad.addColorStop(1, '#07111e');
+            } else {
+                grad.addColorStop(0, '#14532d');
+                grad.addColorStop(1, '#06281e');
+            }
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Subtle parallax grid / depth rings
+            ctx.save();
+            ctx.strokeStyle = springBlend < 0.5 ? 'rgba(186, 230, 253, 0.06)' : 'rgba(167, 243, 208, 0.09)';
+            ctx.lineWidth = 1;
+            const gridSize = 90;
+            const offX = ((-cam.x % gridSize) + gridSize) % gridSize;
+            const offY = ((-cam.y % gridSize) + gridSize) % gridSize;
+            for (let x = offX; x < width; x += gridSize) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+            }
+            for (let y = offY; y < height; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // Draw Realistic 2D-but-3D Player Creature
+        function drawPlayer() {
+            const sx = width / 2 + (player.x - cam.x);
+            const sy = height / 2 + (player.y - cam.y);
+            const r = player.radius;
+            const pal = FUR_COLORS[player.furColorIndex];
+
+            ctx.save();
+            ctx.translate(sx, sy);
+
+            // Ground / Depth Shadow for 3D look
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.22, r * 1.12, r * 0.96, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.rotate(player.angle);
+
+            // Algae Sucker Vortex visual
+            if (player.parts.algaeSucker && (player.sucking || keys['KeyE'])) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(110, 231, 183, 0.45)';
+                ctx.lineWidth = 3;
+                for (let k = 0; k < 3; k++) {
+                    const rad = r + 18 + ((time * 120 + k * 45) % 120);
+                    ctx.beginPath();
+                    ctx.arc(r * 0.6, 0, rad, -0.8, 0.8);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // Legs
+            if (player.parts.legs) {
+                const swing = Math.sin(time * 10) * 6;
+                ctx.fillStyle = pal.dark;
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2;
+                const legPositions = [
+                    { x: -r * 0.45, y: -r * 0.9, off: swing },
+                    { x: -r * 0.45, y: r * 0.9, off: -swing },
+                    { x: r * 0.2, y: -r * 0.95, off: -swing },
+                    { x: r * 0.2, y: r * 0.95, off: swing }
+                ];
+                for (const lp of legPositions) {
+                    ctx.beginPath();
+                    ctx.ellipse(lp.x + lp.off, lp.y, 11, 7, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // Arms (optional)
+            if (player.parts.arms) {
+                ctx.strokeStyle = pal.dark;
+                ctx.lineWidth = 7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(r * 0.1, -r * 0.7);
+                ctx.lineTo(r * 0.85, -r * 1.1);
+                ctx.moveTo(r * 0.1, r * 0.7);
+                ctx.lineTo(r * 0.85, r * 1.1);
+                ctx.stroke();
+            }
+
+            // Layered 3D Realistic Fur Coat
+            if (player.parts.fur && !isVictory) {
+                const strands = 38;
+                for (let i = 0; i < strands; i++) {
+                    const a = (i / strands) * Math.PI * 2;
+                    const len = r * (0.28 + Math.sin(i * 5 + time * 3) * 0.06);
+                    const bx = Math.cos(a) * (r * 0.86);
+                    const by = Math.sin(a) * (r * 0.86);
+                    const tx = Math.cos(a + Math.sin(time * 4 + i) * 0.08) * (r + len);
+                    const ty = Math.sin(a + Math.cos(time * 4 + i) * 0.08) * (r + len);
+                    ctx.strokeStyle = (player.furPattern === 'gradient' && i % 2 === 0) ? pal.accent : pal.base;
+                    ctx.lineWidth = 5;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by);
+                    ctx.lineTo(tx, ty);
+                    ctx.stroke();
+                }
+            }
+
+            // Body Base with 3D Spherical Radial Shading
+            const bodyGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.15, 0, 0, r * 1.15);
+            bodyGrad.addColorStop(0, player.hitFlash > 0 ? '#fecdd3' : pal.accent);
+            bodyGrad.addColorStop(0.55, player.hitFlash > 0 ? '#f43f5e' : pal.base);
+            bodyGrad.addColorStop(1, pal.dark);
+
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Fur Pattern Overlay
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.clip();
+            if (player.furPattern === 'stripes') {
+                ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+                ctx.lineWidth = 5;
+                for (let x = -r; x <= r; x += 12) {
+                    ctx.beginPath(); ctx.moveTo(x, -r); ctx.lineTo(x + 6, r); ctx.stroke();
+                }
+            } else if (player.furPattern === 'spots') {
+                ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                for (let i = 0; i < 6; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(i * 1.1) * r * 0.5, Math.sin(i * 1.3) * r * 0.5, r * 0.18, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (player.furPattern === 'swirl') {
+                ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.55, 0, Math.PI * 1.5);
+                ctx.stroke();
+            }
+            // Furry Sponge Pores
+            if (player.parts.furrySponge) {
+                ctx.fillStyle = 'rgba(0,0,0,0.22)';
+                for (let i = 0; i < 7; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(i * 2.1) * r * 0.42, Math.sin(i * 1.7) * r * 0.42, 3.5 + (i % 2) * 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+
+            // Specular highlight for 3D sheen
+            ctx.fillStyle = 'rgba(255,255,255,0.32)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.28, -r * 0.32, r * 0.32, r * 0.16, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Horns
+            if (player.parts.horns) {
+                ctx.fillStyle = '#fef3c7';
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2;
+                [-1, 1].forEach(side => {
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.2, side * r * 0.5);
+                    ctx.quadraticCurveTo(r * 0.65, side * r * 1.05, r * 0.95, side * r * 0.85);
+                    ctx.lineTo(r * 0.5, side * r * 0.45);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                });
+            }
+
+            // Jaw Clamp / Mouth Evolution
+            const biteOpen = player.clampTimer > 0 ? 0.15 : 0.42;
+            if (player.parts.mouth === 'beak') {
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.moveTo(r * 0.78, -8);
+                ctx.lineTo(r * 1.48, 0);
+                ctx.lineTo(r * 0.78, 8);
+                ctx.closePath();
+                ctx.fill();
+            } else if (player.parts.mouth === 'reptile') {
+                ctx.fillStyle = '#4ade80';
+                ctx.fillRect(r * 0.65, -10, r * 0.55, 20);
+                ctx.fillStyle = '#fff';
+                for (let t = 0; t < 3; t++) {
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.78 + t * 6, -8);
+                    ctx.lineTo(r * 0.81 + t * 6, -2);
+                    ctx.lineTo(r * 0.84 + t * 6, -8);
+                    ctx.fill();
+                }
+            } else if (player.parts.mouth === 'mammal') {
+                ctx.fillStyle = pal.dark;
+                ctx.beginPath();
+                ctx.ellipse(r * 0.95, 0, 14, 11, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(r * 1.12, 0, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            if (player.parts.jaw) {
+                ctx.strokeStyle = '#f8fafc';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(r * 0.7, -8);
+                ctx.lineTo(r * 1.28, -14 * biteOpen - 4);
+                ctx.moveTo(r * 0.7, 8);
+                ctx.lineTo(r * 1.28, 14 * biteOpen + 4);
+                ctx.stroke();
+            }
+
+            // Stalk Eyes
+            if (player.parts.stalkEyes) {
+                [-1, 1].forEach(side => {
+                    const ex = r * 0.68;
+                    const ey = side * r * 0.42;
+                    ctx.strokeStyle = pal.dark;
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.35, side * r * 0.28);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 6.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(ex + 2, ey, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            ctx.restore();
+        }
+
+        function drawEntities() {
+            // Hitchhiking Animal Eggs in the background blizzard
+            for (const egg of animalEggs) {
+                const sx = width / 2 + (egg.x - cam.x);
+                const sy = height / 2 + (egg.y - cam.y);
+                if (sx < -60 || sx > width + 60 || sy < -60 || sy > height + 60) continue;
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.rotate(Math.sin(time + egg.wobble) * 0.12);
+                const eg = ctx.createRadialGradient(-6, -8, 4, 0, 0, egg.r);
+                eg.addColorStop(0, '#f0f9ff');
+                eg.addColorStop(0.7, `hsla(${egg.hue}, 70%, 75%, 0.45)`);
+                eg.addColorStop(1, `hsla(${egg.hue}, 80%, 55%, 0.2)`);
+                ctx.fillStyle = eg;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, egg.r * 0.8, egg.r, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Algae
+            for (const a of algae) {
+                const sx = width / 2 + (a.x - cam.x);
+                const sy = height / 2 + (a.y - cam.y);
+                if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
+                ctx.fillStyle = '#34d399';
+                ctx.shadowColor = '#10b981';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(sx, sy, a.r + Math.sin(time * 4 + a.phase) * 1.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Dead Cells (Scavenge for body parts)
+            for (const c of deadCells) {
+                const sx = width / 2 + (c.x - cam.x);
+                const sy = height / 2 + (c.y - cam.y);
+                if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.rotate(c.rot);
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('🧬', 0, 4);
+                ctx.restore();
+            }
+
+            // Snow Fleas
+            for (const f of snowFleas) {
+                const sx = width / 2 + (f.x - cam.x);
+                const sy = height / 2 + (f.y - cam.y);
+                if (sx < -30 || sx > width + 30 || sy < -30 || sy > height + 30) continue;
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#fb7185';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                // Red glowing flea eyes
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(-3, -2, 2.2, 0, Math.PI * 2);
+                ctx.arc(3, -2, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Projectiles
+            ctx.fillStyle = '#fde047';
+            for (const p of projectiles) {
+                const sx = width / 2 + (p.x - cam.x);
+                const sy = height / 2 + (p.y - cam.y);
+                ctx.beginPath();
+                ctx.arc(sx, sy, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Shed Fur Tufts
+            for (const t of shedFurTufts) {
+                const sx = width / 2 + (t.x - cam.x);
+                const sy = height / 2 + (t.y - cam.y);
+                ctx.globalAlpha = Math.max(0, Math.min(1, t.life));
+                ctx.fillStyle = t.color;
+                ctx.beginPath();
+                ctx.arc(sx, sy, t.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // Floating Texts
+            for (const ft of floatingTexts) {
+                const sx = width / 2 + (ft.x - cam.x);
+                const sy = height / 2 + (ft.y - cam.y);
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 14px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, sx, sy);
+                ctx.globalAlpha = 1;
+            }
+
+            // Foreground Blizzard Snowflakes
+            ctx.fillStyle = springBlend < 0.5 ? 'rgba(240, 249, 255, 0.78)' : 'rgba(254, 240, 138, 0.55)';
+            for (const s of snowParticles) {
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Main Game Loop
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+            lastTime = timestamp;
+
+            update(dt);
+            drawBackground();
+            drawEntities();
+            if (gameStarted) drawPlayer();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // UI Event Listeners
+        document.getElementById('startBtn').addEventListener('click', () => {
+            gameStarted = true;
+            startScreen.classList.add('hidden');
+            hudTop.classList.remove('hidden');
+            hudBottom.classList.remove('hidden');
+            updateHUD();
+            showToast('❄️ Scavenge algae & dead cells to evolve!');
+        });
+
+        document.getElementById('btnJawClamp').addEventListener('click', triggerJawClamp);
+        document.getElementById('btnFleaShoot').addEventListener('click', triggerFleaShooter);
+        const btnAlgae = document.getElementById('btnAlgaeSuck');
+        btnAlgae.addEventListener('mousedown', () => player.sucking = true);
+        btnAlgae.addEventListener('mouseup', () => player.sucking = false);
+        btnAlgae.addEventListener('mouseleave', () => player.sucking = false);
+        btnAlgae.addEventListener('touchstart', (e) => { e.preventDefault(); player.sucking = true; });
+        btnAlgae.addEventListener('touchend', () => player.sucking = false);
+
+        // Editor Modal Logic
+        const furPaletteEl = document.getElementById('furColorPalette');
+        FUR_COLORS.forEach((c, idx) => {
+            const b = document.createElement('button');
+            b.className = 'w-9 h-9 rounded-full border-2 border-white/40 cursor-pointer transition-transform hover:scale-110';
+            b.style.background = `radial-gradient(circle at 30% 30%, ${c.accent}, ${c.base}, ${c.dark})`;
+            b.title = c.name;
+            b.addEventListener('click', () => {
+                player.furColorIndex = idx;
+                showToast(`Fur color: ${c.name}`);
+            });
+            furPaletteEl.appendChild(b);
+        });
+
+        document.querySelectorAll('#furPatternGrid button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                player.furPattern = btn.dataset.pattern;
+                syncEditorButtons();
+            });
+        });
+
+        document.querySelectorAll('#mouthTypeGrid button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                player.parts.mouth = btn.dataset.mouth;
+                syncEditorButtons();
+            });
+        });
+
+        const partToggles = [
+            ['toggleStalkEyes', 'stalkEyes'],
+            ['toggleFur', 'fur'],
+            ['toggleJaw', 'jaw'],
+            ['toggleAlgaeSucker', 'algaeSucker'],
+            ['toggleLegs', 'legs'],
+            ['toggleArms', 'arms'],
+            ['toggleHorns', 'horns'],
+            ['toggleFurrySponge', 'furrySponge']
+        ];
+        partToggles.forEach(([id, key]) => {
+            document.getElementById(id).addEventListener('click', () => {
+                player.parts[key] = !player.parts[key];
+                syncEditorButtons();
+            });
+        });
+
+        function syncEditorButtons() {
+            document.querySelectorAll('#furPatternGrid button').forEach(b => {
+                b.classList.toggle('active', b.dataset.pattern === player.furPattern);
+            });
+            document.querySelectorAll('#mouthTypeGrid button').forEach(b => {
+                b.classList.toggle('active', b.dataset.mouth === player.parts.mouth);
+            });
+            partToggles.forEach(([id, key]) => {
+                document.getElementById(id).classList.toggle('active', !!player.parts[key]);
+            });
+        }
+
+        document.getElementById('openEditorBtn').addEventListener('click', () => {
+            isPaused = true;
+            syncEditorButtons();
+            editorModal.classList.remove('hidden');
+        });
+        document.getElementById('closeEditorBtn').addEventListener('click', () => {
+            isPaused = false;
+            editorModal.classList.add('hidden');
+        });
+
+        document.getElementById('playAgainBtn').addEventListener('click', () => {
+            player.level = 1;
+            player.xp = 0;
+            player.xpNext = 20;
+            player.hp = 100;
+            player.maxHp = 100;
+            player.radius = 26;
+            springBlend = 0;
+            isVictory = false;
+            victoryModal.classList.add('hidden');
+            btnFleaShoot.classList.add('hidden');
+            initWorld();
+            updateHUD();
+        });
+
+        // Start loop on load
+        window.onload = () => {
+            initWorld();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
